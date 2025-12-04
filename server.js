@@ -1,18 +1,23 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import nodemailer from "nodemailer";
 import axios from "axios";
+import qs from "qs";
 
 dotenv.config();
-const app = express();
 
+const app = express();
 app.use(cors());
 app.use(express.json());
 
-// ========================
-// 1. EMAIL (Gmail / SendGrid)
-// ========================
+// ======= PRUEBA BÁSICA =======
+app.get("/test-whatsapp", (req, res) => {
+  res.send(" Backend funcionando en Render");
+});
+
+// ======= EMAIL =======
+import nodemailer from "nodemailer";
+
 app.post("/send-email", async (req, res) => {
   try {
     const { to, subject, html } = req.body;
@@ -21,51 +26,54 @@ app.post("/send-email", async (req, res) => {
       service: "gmail",
       auth: {
         user: process.env.EMAIL_SENDER,
-        pass: process.env.EMAIL_PASSWORD
-      }
+        pass: process.env.EMAIL_PASSWORD,
+      },
     });
 
     await transporter.sendMail({
       from: process.env.EMAIL_SENDER,
       to,
       subject,
-      html
+      html,
     });
 
-    res.json({ ok: true });
+    res.json({ ok: true, msg: "Correo enviado" });
   } catch (error) {
-    console.error("Error email:", error);
-    res.status(500).json({ ok: false, error });
+    console.log("Error Email:", error);
+    res.json({ ok: false, error });
   }
 });
 
-// ========================
-// 2. WHATSAPP (Twilio API)
-// ========================
+// ======= WHATSAPP (Twilio Sandbox) =======
 app.post("/send-whatsapp", async (req, res) => {
   try {
     const { to, message } = req.body;
 
-    const url = `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ID}/Messages.json`;
-
-    const params = new URLSearchParams();
-    params.append("To", `whatsapp:${to}`);
-    params.append("From", `whatsapp:${process.env.TWILIO_NUMBER}`);
-    params.append("Body", message);
-
-    const result = await axios.post(url, params, {
-      auth: {
-        username: process.env.TWILIO_ID,
-        password: process.env.TWILIO_TOKEN
-      }
+    const data = qs.stringify({
+      To: to,
+      From: process.env.TWILIO_NUMBER,
+      Body: message,
     });
 
-    res.json({ ok: true, info: result.data });
+    const twilioURL = `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ID}/Messages.json`;
+
+    const response = await axios.post(twilioURL, data, {
+      auth: {
+        username: process.env.TWILIO_ID,
+        password: process.env.TWILIO_TOKEN,
+      },
+    });
+
+    res.json({ ok: true, data: response.data });
   } catch (error) {
-    console.error("Error WhatsApp:", error);
-    res.status(500).json({ ok: false, error });
+    console.log("Error WhatsApp:", error.response?.data || error);
+    res.json({ ok: false, error });
   }
 });
 
-// ========================
-app.listen(3000, () => console.log("Backend listo en puerto 3000"));
+// ======= PUERTO =======
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+  console.log("Backend listo en puerto " + PORT);
+});
